@@ -121,25 +121,7 @@ export function createEventFields(root, { bridge, bots, toast, onChange }) {
   groupBlock.append(groupHead, groupList, groupHint);
   const friendHint = el("small", "event-scope-hint", "只勾选了加好友：私聊不分群，对所有新好友生效。");
 
-  // 开关：整份事件菜单的启用状态（对应 preset.enabled）
-  const enableBlock = el("div", "wide list-block");
-  const enableRow = el("label", "event-enable-row");
-  const enableBox = document.createElement("input");
-  enableBox.type = "checkbox";
-  enableBox.id = "event-enabled";
-  const enableText = el("span", "", "启用这份事件菜单");
-  const enableHint = el("small", "event-scope-hint",
-    "关掉后，这份菜单涉及的进退群事件不再发送任何提示。");
-  enableRow.append(enableBox, enableText);
-  enableBlock.append(enableRow, enableHint);
-  enableBox.addEventListener("change", () => {
-    if (!draft) return;
-    draft.enabled = enableBox.checked;
-    onChange();
-    render();
-  });
-
-  root.append(enableBlock, eventBlock, groupBlock, friendHint);
+  root.append(eventBlock, groupBlock, friendHint);
 
   const groups = createListField(groupList, {
     title: "生效群",
@@ -236,8 +218,6 @@ export function createEventFields(root, { bridge, bots, toast, onChange }) {
   function render() {
     root.classList.toggle("hidden", kindOf(draft) !== "event");
     if (kindOf(draft) !== "event") return;
-    enableBox.checked = draft.enabled !== false;
-    enableBlock.classList.toggle("is-off", draft.enabled === false);
     if (chips.childElementCount !== events.length) buildChips();
     for (const input of chips.querySelectorAll("input")) {
       input.checked = draft.events.includes(input.value);
