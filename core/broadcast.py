@@ -10,6 +10,7 @@ import random
 from typing import Any
 
 from .bots import qq_platforms
+from .media import TemporaryImages, has_local_images
 from .models import PERMISSION_TRIGGER
 
 # 单次广播并发数，避免被 QQ 限频
@@ -156,12 +157,15 @@ async def send_to(
     *,
     platforms: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """向给定 umo 列表发送菜单，返回统计结果。"""
+    """向给定 umo 列表发送菜单，返回统计结果。
+
+    本机图片（local://）按平台上传一次临时素材，同平台的所有目标共用，
+    发送结束后统一删除，避免重复占用素材库额度。
+    """
     if platforms is None:
         _, _, platforms = await collect_targets(context)
     preset = broadcastable_preset(preset)
 
-    # platform.get_client() 拿 botpy client，client.api 才是发送入口
     def _api_of(platform: Any) -> Any:
         client = (
             platform.get_client()
@@ -170,35 +174,74 @@ async def send_to(
         )
         return getattr(client, "api", None)
 
-    sem = asyncio.Semaphore(SEND_CONCURRENCY)
+    # 按平台分组，素材是跟 appid 绑定的，不能跨平台复用
+    grouped: dict[str, list[str]] = {}
+    for umo in umos:
+        parsed = _split_umo(umo)
+        if not parsed:
+            continue
+        grouped.setdefault(parsed[0], []).append(umo)
+
     sent = 0
     failed = 0
     errors: list[str] = []
+    sem = asyncio.Semaphore(SEND_CONCURRENCY)
 
-    async def worker(umo: str) -> None:
-        nonlocal sent, failed
-        parsed = _split_umo(umo)
-        if not parsed:
-            failed += 1
-            return
-        platform = platforms.get(parsed[0])
+    for platform_id, group in grouped.items():
+        platform = platforms.get(platform_id)
         if platform is None:
-            failed += 1
-            errors.append("平台未加载")
-            return
+            failed += len(group)
+            if len(errors) < 10:
+                errors.append("平台未加载")
+            continue
         api = _api_of(platform)
         if api is None:
-            failed += 1
-            errors.append("无法获取发送接口")
-            return
-        async with sem:
-            ok, msg = await _send_one(platform, api, umo, preset, sender)
-            if ok:
-                sent += 1
-            else:
-                failed += 1
-                if len(errors) < 10:
-                    errors.append(msg)
+            failed += len(group)
+            if len(errors) < 10:
+                errors.append("无法获取发送接口")
+            continue
 
-    await asyncio.gather(*(worker(u) for u in umos))
-    return {"ok": True, "total": len(umos), "sent": sent, "failed": failed, "errors": errors}
+        # 本机图片先上传成临时素材（每平台一次）
+        prepared = preset
+        temporary = None
+        try:
+            needs_upload = (
+                getattr(sender, "local_images", None) is not None
+                and getattr(sender, "message_mode", "auto") != "content"
+                and has_local_images(preset)
+            )
+            if needs_upload:
+                temporary = TemporaryImages(
+                    api._http, sender.local_images, sender.log
+                )
+                prepared = await temporary.apply(preset)
+        except Exception as exc:
+            failed += len(group)
+            if len(errors) < 10:
+                errors.append(f"本机图片上传失败：{exc}")
+            continue
+
+        async def worker(umo: str) -> None:
+            nonlocal sent, failed
+            async with sem:
+                ok, msg = await _send_one(platform, api, umo, prepared, sender)
+                if ok:
+                    sent += 1
+                else:
+                    failed += 1
+                    if len(errors) < 10:
+                        errors.append(msg)
+
+        try:
+            await asyncio.gather(*(worker(u) for u in group))
+        finally:
+            if temporary is not None:
+                await temporary.cleanup()
+
+    return {
+        "ok": True,
+        "total": sent + failed,
+        "sent": sent,
+        "failed": failed,
+        "errors": errors,
+    }

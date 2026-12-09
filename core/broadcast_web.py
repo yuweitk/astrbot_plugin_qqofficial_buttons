@@ -59,7 +59,8 @@ class BroadcastWebApi:
         return f"{sid[:4]}****{sid[-4:]}" if len(sid) > 8 else "****"
 
     async def send(self):
-        body = await request.json(silent=True) or {}
+        # AstrBot 的 request 代理不接受 silent 参数，用 default 兜底
+        body = await request.json(default={}) or {}
         if not isinstance(body, dict):
             return error_response("请求格式不正确")
 
