@@ -471,11 +471,64 @@ class QQOfficialButtonsPlugin(Star):
             await self.storage.set_group_switch(group, False)
             yield event.plain_result("✅ 已关闭本群的进退群提示。")
         else:
+            detail = self.storage.group_switch_detail(group)
             state = "已开启" if current else "已关闭"
             yield event.plain_result(
-                f"本群进退群提示当前：{state}\n\n"
-                "用法：`进退群提示 开` / `进退群提示 关`"
+                f"本群进退群提示当前：{state}\n"
+                f"- 成员进群：{'开' if detail.get('member_join') else '关'}\n"
+                f"- 成员退群：{'开' if detail.get('member_leave') else '关'}\n\n"
+                "用法：\n"
+                "`进退群提示 开` / `进退群提示 关`（两项一起改）\n"
+                "`进群提示 开` / `进群提示 关`（只改进群）\n"
+                "`退群提示 开` / `退群提示 关`（只改退群）"
             )
+
+    async def _toggle_event_switch(
+        self,
+        event: AstrMessageEvent,
+        event_type: str,
+        action: str,
+        label: str,
+    ):
+        """通用的单事件开关处理，供进群/退群两条指令复用。"""
+        group = self._event_group_id(event)
+        if not group:
+            yield event.plain_result(f"{label}提示的开关只能在群聊里用。")
+            return
+        if not self._caller_is_group_admin(event):
+            yield event.plain_result("只有群主或管理员能改这个开关。")
+            return
+
+        act = (action or "").strip().lower()
+        if act in ("开", "开启", "on", "enable", "1"):
+            await self.storage.set_group_switch(group, True, event_type)
+            yield event.plain_result(f"✅ 已开启本群的{label}提示。")
+        elif act in ("关", "关闭", "off", "disable", "0"):
+            await self.storage.set_group_switch(group, False, event_type)
+            yield event.plain_result(f"✅ 已关闭本群的{label}提示。")
+        else:
+            on = self.storage.group_enabled(group, event_type)
+            state = "已开启" if on else "已关闭"
+            yield event.plain_result(
+                f"本群{label}提示当前：{state}\n\n"
+                f"用法：`{label}提示 开` / `{label}提示 关`"
+            )
+
+    @filter.command("进群提示")
+    async def cmd_member_join_switch(self, event: AstrMessageEvent, action: str = ""):
+        """进群提示 [开|关] — 群主/管理员开关本群的成员进群提示"""
+        async for result in self._toggle_event_switch(
+            event, "member_join", action, "进群"
+        ):
+            yield result
+
+    @filter.command("退群提示")
+    async def cmd_member_leave_switch(self, event: AstrMessageEvent, action: str = ""):
+        """退群提示 [开|关] — 群主/管理员开关本群的成员退群提示"""
+        async for result in self._toggle_event_switch(
+            event, "member_leave", action, "退群"
+        ):
+            yield result
 
     @filter.command("qqbtn_action")
     async def internal_action_command(self, event: AstrMessageEvent, token: str = ""):

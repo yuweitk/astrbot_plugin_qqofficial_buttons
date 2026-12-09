@@ -71,12 +71,20 @@ def pick_menu(
 ) -> dict[str, Any] | None:
     """指定了该群的事件菜单优先，否则用对所有群生效的那份。
 
-    group_switches 是“群主/管理员在群里自助开关”的结果：
-      {群 openid: True/False}，False 表示该群关掉了进退群提示，
-      优先级高于菜单自身的 enabled 与 event_groups 配置。
+    group_switches 是“群主/管理员在群里自助开关”的结果，两种形态：
+      {群 openid: True/False}                                  —— 该群统一开关
+      {群 openid: {"member_join": True, "member_leave": False}} —— 按事件类型分别开关
+    关掉的那一类事件直接不发，优先级高于菜单自身的 enabled 与 event_groups。
     """
-    if group_switches and group and group_switches.get(str(group)) is False:
-        return None
+    # 总开关（含旧的 bool 格式）只作用于成员进群/退群；
+    # 机器人被拉进群、加好友不受它影响，避免被一起关掉。
+    WELCOME_EVENT_TYPES = {"member_join", "member_leave"}
+    if group_switches and group and event_type in WELCOME_EVENT_TYPES:
+        setting = group_switches.get(str(group))
+        if setting is False:
+            return None
+        if isinstance(setting, dict) and not setting.get(str(event_type), True):
+            return None
 
     fallback = None
     for preset in presets:

@@ -107,20 +107,11 @@ class ButtonStorage:
         switches = {
             str(k): bool(v) for k, v in switches.items() if isinstance(v, bool)
         }
-        operators = raw.get("group_operators")
-        if not isinstance(operators, dict):
-            operators = {}
-        operators = {
-            str(k): [str(x) for x in v]
-            for k, v in operators.items()
-            if isinstance(v, list)
-        }
         return {
             "version": 1,
             "signing_secret": secret,
             "presets": presets,
             "group_switches": switches,
-            "group_operators": operators,
         }
 
     @staticmethod
@@ -136,56 +127,93 @@ class ButtonStorage:
         self._data = data
 
     # ── 群级开关 ──
+    # 存储形态两种，读的时候都要兼容：
+    #   旧：{群: True/False}                        —— 该群所有事件统一开关
+    #   新：{群: {"member_join": True, "member_leave": False}} —— 按事件类型分别开关
+    GROUP_EVENT_TYPES = ("member_join", "member_leave", "bot_join", "friend_add")
+    # 「进退群提示」总开关只管这两类；bot_join / friend_add 不受它影响
+    WELCOME_EVENT_TYPES = ("member_join", "member_leave")
+
     @property
-    def group_switches(self) -> dict[str, bool]:
+    def group_switches(self) -> dict[str, Any]:
         return dict(self._data.get("group_switches") or {})
 
-    @property
-    def group_operators(self) -> dict[str, list[str]]:
-        """各群被授权的管理员 openid：{群openid: [openid, ...]}"""
-        raw = self._data.get("group_operators") or {}
-        return {str(k): [str(x) for x in (v or [])] for k, v in raw.items()}
+    def group_enabled(self, group: str, event_type: str | None = None) -> bool:
+        """该群（或该群的某类事件）是否开启；未设置过视为开启。
 
-    def is_group_operator(self, group: str, user: str) -> bool:
-        return str(user) in (self.group_operators.get(str(group)) or [])
-
-    async def add_group_operator(self, group: str, user: str) -> bool:
-        async with self._lock:
-            ops = dict(self._data.get("group_operators") or {})
-            lst = list(ops.get(str(group)) or [])
-            if str(user) in lst:
-                return False
-            lst.append(str(user))
-            ops[str(group)] = lst
-            data = self._data | {"group_operators": ops}
-            self._write(data)
-            self._data = data
+        总开关（event_type=None）只反映「进退群」两项：
+        bot_join / friend_add 不归它管，所以不算进去。
+        """
+        setting = self.group_switches.get(str(group), True)
+        if isinstance(setting, bool):
+            # 旧格式：bool 只代表进退群，bot_join / friend_add 始终放行
+            if event_type in (None, *self.WELCOME_EVENT_TYPES):
+                return setting
             return True
+        if isinstance(setting, dict):
+            if event_type is None:
+                return any(
+                    bool(setting.get(name, True))
+                    for name in self.WELCOME_EVENT_TYPES
+                )
+            if event_type not in self.WELCOME_EVENT_TYPES:
+                # 邀请入群、加好友不受进退群总开关影响
+                return True
+            return bool(setting.get(str(event_type), True))
+        return True
 
-    async def remove_group_operator(self, group: str, user: str) -> bool:
-        async with self._lock:
-            ops = dict(self._data.get("group_operators") or {})
-            lst = list(ops.get(str(group)) or [])
-            if str(user) not in lst:
-                return False
-            lst.remove(str(user))
-            ops[str(group)] = lst
-            data = self._data | {"group_operators": ops}
-            self._write(data)
-            self._data = data
-            return True
+    async def set_group_switch(
+        self,
+        group: str,
+        enabled: bool,
+        event_type: str | None = None,
+    ) -> None:
+        """设置群开关。
 
-    def group_enabled(self, group: str) -> bool:
-        """该群是否开启事件菜单；未设置过视为开启。"""
-        return self.group_switches.get(str(group), True)
-
-    async def set_group_switch(self, group: str, enabled: bool) -> None:
+        event_type 为 None 时是总开关，四种事件同时设置；
+        否则只改该事件类型的开关，其余保持不变。
+        """
         async with self._lock:
             switches = dict(self._data.get("group_switches") or {})
-            switches[str(group)] = bool(enabled)
+            current = switches.get(str(group), True)
+
+            if event_type is None:
+                # 总开关：只改进退群两类，邀请入群/加好友保持原样
+                if isinstance(current, dict):
+                    detail = dict(current)
+                else:
+                    detail = {name: True for name in self.GROUP_EVENT_TYPES}
+                    for name in self.WELCOME_EVENT_TYPES:
+                        detail[name] = bool(current)
+                for name in self.WELCOME_EVENT_TYPES:
+                    detail[name] = bool(enabled)
+                switches[str(group)] = detail
+            else:
+                if isinstance(current, dict):
+                    detail = dict(current)
+                else:
+                    # 旧格式是 bool：进退群沿用旧值，其余默认开启
+                    detail = {name: True for name in self.GROUP_EVENT_TYPES}
+                    for name in self.WELCOME_EVENT_TYPES:
+                        detail[name] = bool(current)
+                detail[str(event_type)] = bool(enabled)
+                switches[str(group)] = detail
+
             data = self._data | {"group_switches": switches}
             self._write(data)
             self._data = data
+
+    def group_switch_detail(self, group: str) -> dict[str, bool]:
+        """把某群开关展开成 {事件类型: 是否开启}，供指令展示。"""
+        setting = self.group_switches.get(str(group), True)
+        if isinstance(setting, bool):
+            return {name: setting for name in self.GROUP_EVENT_TYPES}
+        if isinstance(setting, dict):
+            return {
+                name: bool(setting.get(name, True))
+                for name in self.GROUP_EVENT_TYPES
+            }
+        return {name: True for name in self.GROUP_EVENT_TYPES}
 
     def _write(self, data: dict[str, Any]) -> None:
         write_json_atomic(self.path, data)
