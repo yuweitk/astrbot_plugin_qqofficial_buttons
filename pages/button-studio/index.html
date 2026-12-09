@@ -13,6 +13,7 @@
         <button type="button" class="nav-item active" data-view="studio" aria-pressed="true"><span aria-hidden="true">▦</span>工作台</button>
         <button type="button" class="nav-item" data-view="media" aria-pressed="false"><span aria-hidden="true">▣</span>素材库</button>
         <button type="button" class="nav-item" data-view="panels" aria-pressed="false"><span aria-hidden="true">／</span>指令面板</button>
+        <button type="button" class="nav-item" data-view="broadcast" aria-pressed="false"><span aria-hidden="true">✈</span>菜单广播</button>
       </nav>
       <div class="app-shell" id="studio-view">
         <aside class="sidebar">
@@ -483,5 +484,125 @@
     <div class="toast" id="toast" role="status"></div>
     <div class="loading" id="loading"><span></span><p>云云正在翻配置……</p></div>
     <script type="module" src="./app.js"></script>
+      <div class="app-shell hidden" id="broadcast-view">
+        <aside class="sidebar">
+          <div class="brand">
+            <div>
+              <strong>菜单广播</strong>
+              <small>推送已配置好的菜单</small>
+            </div>
+          </div>
+          <div class="sidebar-actions">
+            <label class="search-wrap">
+              <span>⌕</span>
+              <input id="bc-preset-search" placeholder="搜索要广播的菜单" />
+            </label>
+          </div>
+          <div class="preset-list" id="bc-preset-list"></div>
+          <p class="ml-side-hint">左侧选择要广播的菜单。正文可临时修改，不会写回菜单本身。</p>
+        </aside>
+
+        <main class="workspace">
+          <header class="topbar">
+            <div>
+              <div class="eyebrow">BROADCAST</div>
+              <h1 id="bc-title">菜单广播</h1>
+              <p id="bc-subtitle">从左侧选一份菜单，预览并调整内容后发送</p>
+            </div>
+            <div class="top-actions">
+              <span class="save-state" id="bc-targets">正在统计目标…</span>
+            </div>
+          </header>
+
+          <div class="ml-content">
+            <section class="panel ml-panel">
+              <div class="ml-heading">
+                <div>
+                  <h2>正文与预览</h2>
+                  <small>左边改内容，右边实时看效果；支持 {{at}}、蓝字指令、子频道标签</small>
+                </div>
+              </div>
+              <div class="bc-two-col">
+                <label>
+                  <span>消息正文（可临时修改）</span>
+                  <textarea id="bc-content" rows="12" placeholder="选择菜单后这里显示正文"></textarea>
+                  <small><span id="bc-count">0 字</span> · <button type="button" class="ghost bc-inline-btn" id="bc-reset">恢复菜单原文</button></small>
+                </label>
+                <div>
+                  <span class="field-label">预览</span>
+                  <div id="bc-preview" class="markdown-preview bc-preview-box">
+                    <span class="hint">选择菜单后这里显示效果</span>
+                  </div>
+                  <div id="bc-preview-buttons" class="bc-preview-buttons"></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel ml-panel">
+              <div class="ml-heading">
+                <div>
+                  <h2>测试发送</h2>
+                  <small>先发给自己或小号确认效果，再决定是否全量群发</small>
+                </div>
+              </div>
+              <div class="field-grid">
+                <label class="wide">
+                  <span>目标 openid（每行一个，或用逗号分隔，最多 20 个）</span>
+                  <textarea id="bc-test-ids" rows="3" placeholder="例如：B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5"></textarea>
+                </label>
+                <label>
+                  <span>发送类型</span>
+                  <select id="bc-test-kind">
+                    <option value="auto">自动（默认按群聊）</option>
+                    <option value="group">群聊</option>
+                    <option value="private">私聊</option>
+                  </select>
+                </label>
+                <label>
+                  <span>结果</span>
+                  <div class="bc-result-line" id="bc-test-result">尚未发送</div>
+                </label>
+                <div class="wide image-insert-row">
+                  <button type="button" class="ghost" id="bc-test-send">发送测试</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel ml-panel">
+              <div class="ml-heading">
+                <div>
+                  <h2>全量群发</h2>
+                  <small>只覆盖机器人实际记录过的会话，不是全平台所有用户</small>
+                </div>
+              </div>
+              <div class="field-grid">
+                <label>
+                  <span>私聊用户</span>
+                  <select id="bc-inc-users">
+                    <option value="1">发送</option>
+                    <option value="0">跳过</option>
+                  </select>
+                </label>
+                <label>
+                  <span>群聊</span>
+                  <select id="bc-inc-groups">
+                    <option value="1">发送</option>
+                    <option value="0">跳过</option>
+                  </select>
+                </label>
+                <label class="wide">
+                  <span>结果</span>
+                  <div class="bc-result-line" id="bc-send-result">尚未发送</div>
+                </label>
+                <div class="wide image-insert-row">
+                  <button type="button" class="primary" id="bc-send-all">确认群发</button>
+                  <small>群发前会再确认一次。</small>
+                </div>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+
   </body>
 </html>

@@ -4,6 +4,7 @@ import { createListField } from "./list-field.js";
 import { createBotStore } from "./bot-picker.js";
 import { createMediaLibrary } from "./media-library.js";
 import { createPanelEditor } from "./panel-editor.js";
+import { createBroadcastView } from "./broadcast-view.js";
 import { createImageSource } from "./image-source.js";
 import { commandMarkdown, imageMarkdown, renderMarkdown } from "./preview.js";
 import { MENU_KINDS, chooseMenuKind, createEventFields, eventSummary, kindOf } from "./event-menu.js";
@@ -742,6 +743,7 @@ const mediaLibrary = createMediaLibrary({
   bots: botStore,
 });
 const panelEditor = createPanelEditor({ bridge, toast, confirm: askConfirm, bots: botStore });
+const broadcastView = createBroadcastView({ bridge, toast, confirm: askConfirm });
 const eventFields = createEventFields($("#event-fields"), {
   bridge,
   bots: botStore,
@@ -762,8 +764,11 @@ function switchView(view) {
   $("#studio-view").classList.toggle("hidden", view !== "studio");
   $("#media-view").classList.toggle("hidden", view !== "media");
   $("#panels-view").classList.toggle("hidden", view !== "panels");
+  const bcView = $("#broadcast-view");
+  if (bcView) bcView.classList.toggle("hidden", view !== "broadcast");
   if (view === "media") mediaLibrary.show();
   if (view === "panels") panelEditor.show();
+  if (view === "broadcast") broadcastView.show();
   window.scrollTo(0, 0);
 }
 

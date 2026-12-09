@@ -48,6 +48,7 @@ from .core.media import LocalImages, MediaError, check_local_images
 from .core.media_web import MediaWebApi
 from .core.panels_web import PanelsWebApi
 from .core.sender_web import SenderWebApi
+from .core.broadcast_web import BroadcastWebApi
 from .core.models import (
     EVENT_LABELS,
     GROUP_EVENTS,
@@ -114,6 +115,7 @@ class QQOfficialButtonsPlugin(Star):
         self.media_web = MediaWebApi(self)
         self.sender_web = SenderWebApi(self)
         self.panels_web = PanelsWebApi(self)
+        self.broadcast_web = BroadcastWebApi(self)
         self._trigger_handlers: list[StarHandlerMetadata] = []
         self.callbacks = QQOfficialCallbackHandler(self, logger.info)
         # 成员进退群解析器要在 QQ 连接创建前装好，平台已运行时再逐个连接补装。
@@ -141,6 +143,7 @@ class QQOfficialButtonsPlugin(Star):
             *self.media_web.routes(),
             *self.sender_web.routes(),
             *self.panels_web.routes(),
+            *self.broadcast_web.routes(),
         ]
         for endpoint, handler, methods, description in apis:
             context.register_web_api(
@@ -703,6 +706,7 @@ class QQOfficialButtonsPlugin(Star):
                 self.media_web,
                 self.sender_web,
                 self.panels_web,
+                self.broadcast_web,
             )
         ]
         await self.bots.close()
